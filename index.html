@@ -86,6 +86,12 @@
     </style>
 </head>
 <body>
+    <!-- Hidden video element for texture -->
+    <video id="videoTexture" autoplay muted loop playsinline style="display:none;">
+        <source src="/video.mp4" type="video/mp4">
+        Your browser does not support the video tag.
+    </video>
+
     <!-- Video Background -->
     <div class="video-container">
         <video autoplay muted loop playsinline>
@@ -103,28 +109,18 @@
     <!-- Scrollable Content -->
     <div class="content">
         <section class="section">
-            <h2>Scroll Down to Explore</h2>
-            <p>Watch as the 3D cup model scales with your scroll. The model transforms as you move down the page, creating an engaging interactive experience.</p>
         </section>
 
         <section class="section">
-            <h2>Three.js Integration</h2>
-            <p>This page demonstrates the integration of Three.js with HTML5 video backgrounds. The 3D model is loaded from a Blender export (cup_low_poly.glb) and rendered in real-time.</p>
         </section>
 
         <section class="section">
-            <h2>Interactive Scroll Effects</h2>
-            <p>As you continue scrolling, the cup model in the viewport above will scale up gradually. This creates a dynamic, interactive effect that responds to your scrolling behavior.</p>
         </section>
 
         <section class="section">
-            <h2>More Content</h2>
-            <p>Keep scrolling to see the maximum scale transformation of the 3D model. The combination of video, 3D graphics, and scroll effects creates an immersive web experience.</p>
         </section>
 
         <section class="section">
-            <h2>The End</h2>
-            <p>Thanks for exploring this interactive Three.js demonstration. Try scrolling back up to see the model return to its original size.</p>
         </section>
     </div>
 
@@ -150,6 +146,7 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(window.devicePixelRatio);
         renderer.setClearColor(0x000000, 0); // Transparent background
+        renderer.stencilTest = true;
 
         camera.position.z = 2;
 
@@ -164,6 +161,7 @@
         // Load model
         let model = null;
         let initialScale = 1;
+        let maskPlane = null;
         const loader = new GLTFLoader();
 
         loader.load('cup_low_poly.glb', (gltf) => {
@@ -174,6 +172,24 @@
             const box = new THREE.Box3().setFromObject(model);
             const center = box.getCenter(new THREE.Vector3());
             model.position.sub(center);
+            
+            // Set model to not render visually, only write to stencil
+            model.traverse((child) => {
+                if (child.isMesh) {
+                    child.material = new THREE.MeshBasicMaterial({ 
+                        colorWrite: false // Don't write to color, only to stencil
+                    });
+                }
+            });
+            
+            // Create a large plane that covers entire viewport - will be rendered where stencil is 0
+            const planeGeometry = new THREE.PlaneGeometry(20, 20);
+            const planeMaterial = new THREE.MeshBasicMaterial({ 
+                color: 0x000000
+            });
+            const maskPlane = new THREE.Mesh(planeGeometry, planeMaterial);
+            maskPlane.position.z = -0.5;
+            scene.add(maskPlane);
             
             // Scale to approximately 300px width
             const size = box.getSize(new THREE.Vector3());
@@ -201,16 +217,35 @@
             }
         });
 
-        // Animation loop
+        // Custom render loop to handle stencil properly
+        const gl = renderer.getContext();
+        
         function animate() {
             requestAnimationFrame(animate);
+            
+            // Clear stencil buffer
+            gl.clearStencil(0);
+            gl.clear(gl.STENCIL_BUFFER_BIT);
+            gl.stencilTest = true;
             
             if (model) {
                 // Gentle rotation
                 model.rotation.y += 0.002;
+                
+                // Pass 1: Write model shape to stencil buffer
+                gl.stencilFunc(gl.ALWAYS, 1, 0xFF);
+                gl.stencilOp(gl.REPLACE, gl.REPLACE, gl.REPLACE);
+                renderer.render(scene, camera);
+                
+                // Pass 2: Render black plane where stencil is 0 (outside model)
+                gl.stencilFunc(gl.EQUAL, 0, 0xFF);
+                gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+                renderer.render(scene, camera);
+            } else {
+                renderer.render(scene, camera);
             }
             
-            renderer.render(scene, camera);
+            gl.stencilTest = false;
         }
         animate();
 
