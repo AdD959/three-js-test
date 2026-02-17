@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Cup - Scroll to Scale</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow-x: hidden;
+            background: #000;
+            font-family: 'Arial', sans-serif;
+        }
+
+        /* Video background container */
+        .video-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+            z-index: 1;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* Three.js canvas */
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 2;
+        }
+
+        /* Scrollable content below */
+        .content {
+            position: relative;
+            z-index: 3;
+            margin-top: 100vh;
+            padding: 60px 40px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7), rgba(20,20,20,0.9));
+            color: #fff;
+        }
+
+        .content h2 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .content p {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            max-width: 800px;
+            margin: 0 auto 20px;
+            text-align: center;
+        }
+
+        .section {
+            margin: 100px 0;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 1.2rem;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <!-- Video Background -->
+    <div class="video-container">
+        <video autoplay muted loop playsinline>
+            <source src="/video.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+
+    <!-- Three.js Canvas -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Loading indicator -->
+    <div class="loading" id="loading">Loading 3D model...</div>
+
+    <!-- Scrollable Content -->
+    <div class="content">
+        <section class="section">
+            <h2>Scroll Down to Explore</h2>
+            <p>Watch as the 3D cup model scales with your scroll. The model transforms as you move down the page, creating an engaging interactive experience.</p>
+        </section>
+
+        <section class="section">
+            <h2>Three.js Integration</h2>
+            <p>This page demonstrates the integration of Three.js with HTML5 video backgrounds. The 3D model is loaded from a Blender export (cup_low_poly.glb) and rendered in real-time.</p>
+        </section>
+
+        <section class="section">
+            <h2>Interactive Scroll Effects</h2>
+            <p>As you continue scrolling, the cup model in the viewport above will scale up gradually. This creates a dynamic, interactive effect that responds to your scrolling behavior.</p>
+        </section>
+
+        <section class="section">
+            <h2>More Content</h2>
+            <p>Keep scrolling to see the maximum scale transformation of the 3D model. The combination of video, 3D graphics, and scroll effects creates an immersive web experience.</p>
+        </section>
+
+        <section class="section">
+            <h2>The End</h2>
+            <p>Thanks for exploring this interactive Three.js demonstration. Try scrolling back up to see the model return to its original size.</p>
+        </section>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://esm.sh/three@r128",
+            "three/addons/loaders/GLTFLoader.js": "https://esm.sh/three@r128/examples/jsm/loaders/GLTFLoader.js"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+        // Scene setup
+        const canvas = document.getElementById('canvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setClearColor(0x000000, 0); // Transparent background
+
+        camera.position.z = 2;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(5, 10, 7);
+        scene.add(directionalLight);
+
+        // Load model
+        let model = null;
+        let initialScale = 1;
+        const loader = new GLTFLoader();
+
+        loader.load('cup_low_poly.glb', (gltf) => {
+            model = gltf.scene;
+            scene.add(model);
+            
+            // Center the model
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            model.position.sub(center);
+            
+            // Scale to approximately 300px width
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            initialScale = 1.2 / maxDim;
+            model.scale.multiplyScalar(initialScale);
+            
+            // Hide loading indicator
+            document.getElementById('loading').style.display = 'none';
+        }, undefined, (error) => {
+            console.error('Error loading model:', error);
+            document.getElementById('loading').textContent = 'Error loading 3D model';
+        });
+
+        // Scroll event listener
+        let scrollProgress = 0;
+        window.addEventListener('scroll', () => {
+            // Reach full scale after 1000px of scrolling
+            scrollProgress = Math.min(window.scrollY / 1000, 1);
+            
+            if (model) {
+                // Scale from initialScale to initialScale * 3.25 based on scroll progress
+                const scale = initialScale * (1 + scrollProgress * 2.25);
+                model.scale.set(scale, scale, scale);
+            }
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            if (model) {
+                // Gentle rotation
+                model.rotation.y += 0.002;
+            }
+            
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
